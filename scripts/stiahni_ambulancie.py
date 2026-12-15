@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Vyberie všetky veterinárne ambulancie na Slovensku z OpenStreetMap (denný výpis Geofabrik)
-a uloží ich do app/src/main/assets/vets.json. Ručné opravy sú v data/opravy.json.
-Potrebuje program osmium (apt install osmium-tool).
-Údaje © prispievatelia OpenStreetMap, licencia ODbL."""
-import datetime, json, math, pathlib, re, subprocess, tempfile
+"""Vyberie všetky veterinárne ambulancie na Slovensku z OpenStreetMap (denný výpis Geofabrik),
+doplní ich o Overture Maps (firmy zo stránok na Facebooku, Foursquare a pod.) a uloží ich do app/src/main/assets/vets.json. Ručné opravy sú v data/opravy.json.
+Potrebuje osmium (apt install osmium-tool) a overturemaps (pip install overturemaps).
+Údaje © prispievatelia OpenStreetMap, licencia ODbL; Overture Maps Foundation, CDLA-Permissive-2.0 / Apache-2.0."""
+import datetime, json, math, pathlib, re, subprocess, tempfile, unicodedata
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "app/src/main/assets/vets.json"
@@ -58,6 +58,82 @@ def load():
     if len(regions) != 8:
         raise SystemExit(f"Chýbajú hranice krajov, našli sa len: {sorted(regions)}")
     return list(vets.values()), places, regions
+
+
+def fold(t):
+    return "".join(c for c in unicodedata.normalize("NFD", t.lower()) if not unicodedata.combining(c))
+
+
+# slová, ktoré neodlišujú jednu ambulanciu od druhej
+COMMON = set("""veterinarna veterinarny veterinarne veterinar veterinary veterinari veterinarka vet ambulancia klinika clinic nemocnica hospital
+poliklinika stredisko centrum center pre male zvierata zvieratka mvdr dr phd s r o sro spol a v na pri the surgery doctor lekar lekarka sukromny
+zverolekar stanica osetrovna ordinacia""".split())
+NOT_VET = re.compile(r"zverimex|chovate|salon|striha|hotel|skolka|utulok|kozmet|groom|trimm|krmiv|pet ?shop|\brvps\b|regionalna veterinarna|"
+                     r"statna vet|univerzit|fakult|ustav|\bskola|komora|muzeum|cvicisk|vycvik|internat|student|slovpharma|distrib|velkoobchod|"
+                     r"lekaren|crematori|kremator|obchod|e-?shop|farma\b|stajn|zoo\b|asociaci|zdruzeni|nadaci|laborat")
+
+
+def words(v):
+    return {w for w in re.findall(r"[a-z0-9]+", fold(v["n"])) if len(w) > 2} - COMMON - set(re.findall(r"[a-z0-9]+", fold(v["c"])))
+
+
+def host(u):
+    u = re.sub(r"^https?://(www\.)?", "", u.lower()).rstrip("/")
+    return u if "facebook" in u or "instagram" in u else u.split("/")[0]
+
+
+def same(a, b):
+    d = km(a["la"], a["lo"], b["la"], b["lo"])
+    if d < 0.04:
+        return True
+    if a["p"] and a["p"] == b["p"] and d < 3:
+        return True
+    if a["w"] and b["w"] and host(a["w"]) == host(b["w"]) and d < 1.5:
+        return True
+    x, y = words(a), words(b)
+    if x & y:
+        return d < 0.6
+    return d < 0.12 and (not x or not y)
+
+
+def overture(regions, places):
+    with tempfile.TemporaryDirectory() as tmp:
+        f = pathlib.Path(tmp) / "p.seq"
+        subprocess.run(["overturemaps", "download", "--bbox=16.8,47.7,22.6,49.65", "-f", "geojsonseq", "--type=place", "-o", str(f)], check=True)
+        feats = []
+        for line in open(f, encoding="utf-8"):
+            if "veterin" in line.lower():
+                feats.append(json.loads(line.strip("\x1e\n ")))
+    names = {fold(p[0]): p[0] for p in places}
+    out, skipped = [], []
+    for e in feats:
+        p = e["properties"]
+        lon, lat = e["geometry"]["coordinates"][:2]
+        name = ((p.get("names") or {}).get("primary") or "").strip()
+        n = fold(name)
+        is_vet = "veterinary_care" in ((p.get("taxonomy") or {}).get("hierarchy") or []) or \
+            re.search(r"veterinarn[ae] (ambul|klin|nemoc|polik|stred|centr|ordin)|zverolekar", n)
+        kraj = region(lon, lat, regions) if is_vet else None
+        if not kraj or p.get("operating_status") == "permanently_closed":
+            continue
+        web = ((p.get("websites") or []) + (p.get("socials") or []) + [""])[0]
+        tel = phone({"phone": (p.get("phones") or [""])[0]})
+        conf = p.get("confidence") or 0
+        if NOT_VET.search(n) or conf < 0.4 or not (web or tel):
+            skipped.append(f"{name} ({conf:.2f})")
+            continue
+        a = (p.get("addresses") or [{}])[0]
+        city = names.get(fold(a.get("locality") or "")) or min(places, key=lambda q: km(lat, lon, q[1], q[2]))[0]
+        street = (a.get("freeform") or "").split(",")[0].strip()
+        if street.isupper():
+            street = street.title()
+        v = {"id": "o" + e["id"].replace("-", "")[:14], "n": name, "la": round(lat, 6), "lo": round(lon, 6), "c": city,
+             "a": "" if fold(street) == fold(city) else street, "k": kraj, "p": tel, "w": web, "h": "", "_": conf}
+        if re.search(r"pohotovost|non-?stop|24/7", n):
+            v["e"] = 1
+        out.append(v)
+    print(f"Overture: {len(out)} ambulancií, vynechané {len(skipped)}: " + "; ".join(sorted(skipped)))
+    return sorted(out, key=lambda v: -v.pop("_"))
 
 
 def points(c):
@@ -150,23 +226,29 @@ def main():
             vets[i].update(ch)
     for v in fix.get("pridat", []):
         vets[v["id"]] = v
-    # rovnaká ambulancia zapísaná dvakrát (bod aj budova)
-    items = []
-    for v in sorted(vets.values(), key=lambda v: -sum(bool(x) for x in v.values())):
-        same = next((o for o in items if km(v["la"], v["lo"], o["la"], o["lo"]) < 0.06
-                     and (not v["n"] or v["n"].lower() == o["n"].lower())), None)
-        if same is None:
+    # zlúčenie: rovnaká ambulancia z dvoch zdrojov (alebo dvakrát v jednom) sa spojí a doplnia sa chýbajúce údaje
+    items, added = [], 0
+    extra = [v for v in overture(regions, places) if v["id"] not in fix.get("skryt", [])]
+    for v in sorted(vets.values(), key=lambda v: -sum(bool(x) for x in v.values())) + extra:
+        o = next((o for o in items if same(v, o)), None)
+        if o is None:
             items.append(v)
-        else:  # doplň, čo v lepšom zázname chýba (telefón, hodiny, pohotovosť)
+            added += v["id"][0] == "o"
+        else:
             for k, x in v.items():
-                if x and not same.get(k):
-                    same[k] = x
+                if x and not o.get(k):
+                    o[k] = x
+    for i, ch in fix.get("upravit", {}).items():
+        for v in items:
+            if v["id"] == i:
+                v.update(ch)
+    print(f"OpenStreetMap {len(vets)}, z Overture pribudlo {added}")
     items = [{k: x for k, x in v.items() if x != ""} for v in sorted(items, key=lambda v: (v["k"], v["c"], v["n"]))]
     old = json.loads(OUT.read_text("utf-8")) if OUT.exists() else {"items": []}
     if len(items) < 50 or len(items) < 0.6 * len(old["items"]):
         raise SystemExit(f"Podozrivo málo ambulancií ({len(items)}), starý súbor nechávam.")
     towns.sort()
-    if items == old["items"] and towns == old.get("towns"):
+    if items == old["items"] and towns == old.get("towns") and old.get("updated"):
         print("Bez zmeny.")
         return
     OUT.parent.mkdir(parents=True, exist_ok=True)

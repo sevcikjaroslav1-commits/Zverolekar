@@ -32,6 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -116,7 +117,7 @@ fun MapScreen() {
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Chip(tr("Otvorené teraz", "Open now"), App.onlyOpen, C.Accent) { App.onlyOpen = it }
-                Chip(tr("Pohotovosť 24/7", "Emergency 24/7"), App.onlyEmergency, Color(0xFFDC4040)) { App.onlyEmergency = it }
+                Chip(tr("Pohotovosť", "Emergency"), App.onlyEmergency, Color(0xFFDC4040)) { App.onlyEmergency = it }
             }
         }
         LazyColumn(
@@ -193,6 +194,7 @@ private fun LocationRow(onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RadiusBox(radius: Int, modifier: Modifier, onPick: (Int) -> Unit) {
     val shape = RoundedCornerShape(10.dp)
@@ -225,10 +227,16 @@ private fun RadiusBox(radius: Int, modifier: Modifier, onPick: (Int) -> Unit) {
             },
             valueRange = 0f..3f,
             steps = 2,
-            colors = SliderDefaults.colors(
-                thumbColor = C.Accent, activeTrackColor = C.Accent, inactiveTrackColor = Color(0xFFDCDFF0),
-                activeTickColor = Color.White, inactiveTickColor = C.Accent
-            ),
+            thumb = { Box(Modifier.size(22.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape).border(2.dp, C.Accent, CircleShape)) },
+            track = { s ->
+                SliderDefaults.Track(
+                    sliderState = s, modifier = Modifier.height(5.dp), thumbTrackGapSize = 0.dp, drawStopIndicator = null,
+                    colors = SliderDefaults.colors(
+                        activeTrackColor = C.Accent, inactiveTrackColor = Color(0xFFD5DAEA),
+                        activeTickColor = Color.White, inactiveTickColor = C.Accent
+                    )
+                )
+            },
             modifier = Modifier.height(40.dp).semantics { contentDescription = label + current }
         )
     }

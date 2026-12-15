@@ -8,7 +8,7 @@ Android aplikácia, ktorá nájde najbližšieho veterinára na Slovensku (Kotli
 - **Profil**: zvieratká, uložené kliniky, jazyk. Všetko iba v telefóne
 
 ## Údaje
-Zoznam je v `app/src/main/assets/vets.json` a pochádza z OpenStreetMap (© prispievatelia OpenStreetMap, ODbL). Obnovuje sa pri každom zostavení a každý pondelok; aplikácia si nový zoznam stiahne sama.
+Zoznam je v `app/src/main/assets/vets.json` a pochádza z OpenStreetMap (© prispievatelia OpenStreetMap, ODbL) a Overture Maps (Overture Maps Foundation, CDLA-Permissive-2.0 / Apache-2.0); spojený zoznam je dostupný pod ODbL. Obnovuje sa pri každom zostavení a každý pondelok; aplikácia si nový zoznam stiahne sama.
 Ručné opravy patria do `data/opravy.json`: `pridat` (nová ambulancia), `upravit` (oprava podľa id), `skryt` (id na skrytie). Príklad:
 
 ```json

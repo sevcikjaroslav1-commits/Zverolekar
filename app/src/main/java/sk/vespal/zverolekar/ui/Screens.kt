@@ -123,7 +123,10 @@ fun AllScreen() {
 fun EmergencyScreen() {
     val ctx = LocalContext.current
     val now by rememberNow()
-    val em = remember(App.vets, App.center) { App.sorted(App.vets.filter { it.emergency }) }
+    // najprv pohotovosti, ktoré podľa hodín práve nemajú zatvorené
+    val em = remember(App.vets, App.center, now) {
+        App.sorted(App.vets.filter { it.emergency }).sortedBy { if (it.hours?.at(now)?.state == Open.NO) 1 else 0 }
+    }
     val openNow = remember(App.vets, App.center, now) {
         App.sorted(App.vets.filter { !it.emergency && it.hours?.at(now)?.state == Open.YES && it.phone.isNotEmpty() }).take(15)
     }
@@ -135,7 +138,7 @@ fun EmergencyScreen() {
                 Modifier.fillMaxWidth().background(C.Red).statusBarsPadding().padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-                Text(tr("Pohotovosť 24/7", "Emergency 24/7"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(tr("Pohotovosť", "Emergency"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                 if (near != null) {
                     Column(
                         Modifier.fillMaxWidth().background(C.Surface, RoundedCornerShape(16.dp)).clickable { App.detail = near }.padding(16.dp),
@@ -242,7 +245,7 @@ fun DetailScreen(v: Vet) {
                 ) { Device.report(ctx, v) }
             }
             Text(
-                tr("Údaje: prispievatelia OpenStreetMap. Pred cestou si ich over telefonicky.", "Data: OpenStreetMap contributors. Please call before you go."),
+                tr("Údaje: prispievatelia OpenStreetMap a Overture Maps. Pred cestou si ich over telefonicky.", "Data: OpenStreetMap contributors and Overture Maps. Please call before you go."),
                 color = C.Muted, fontSize = 13.sp
             )
         }
@@ -313,7 +316,7 @@ fun ProfileScreen() {
             }
         }
         Text(
-            tr("Ambulancie a mapa: © prispievatelia OpenStreetMap (ODbL), OpenMapTiles, OpenFreeMap.", "Clinics and map: © OpenStreetMap contributors (ODbL), OpenMapTiles, OpenFreeMap.") +
+            tr("Ambulancie a mapa: © prispievatelia OpenStreetMap (ODbL), Overture Maps Foundation, OpenMapTiles, OpenFreeMap.", "Clinics and map: © OpenStreetMap contributors (ODbL), Overture Maps Foundation, OpenMapTiles, OpenFreeMap.") +
                 (if (App.updated.isNotEmpty()) "\n" + tr("Zoznam z ", "List from ") + date(App.updated) else "") + " · © VESPAL s. r. o.",
             color = C.Muted, fontSize = 13.sp, modifier = Modifier.clickable { Device.web(ctx, "https://www.openstreetmap.org/copyright") }
         )

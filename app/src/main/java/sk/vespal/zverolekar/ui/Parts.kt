@@ -90,7 +90,7 @@ fun StatusPills(v: Vet, now: LocalDateTime) {
             Open.NO -> Pill(tr("Zatvorené", "Closed") + dist, C.Grey, C.Muted)
             else -> Pill(tr("Hodiny neuvedené", "Hours unknown") + dist, C.Grey, C.Muted)
         }
-        if (v.emergency) Pill(tr("Pohotovosť 24/7", "Emergency 24/7"), C.RedSoft, C.RedText)
+        if (v.emergency) Pill(if (v.hours?.nonstop == true) tr("Pohotovosť 24/7", "Emergency 24/7") else tr("Pohotovosť", "Emergency"), C.RedSoft, C.RedText)
     }
 }
 
