@@ -1,5 +1,17 @@
 package sk.vespal.zverolekar.ui
 
+import java.time.LocalDateTime
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.lazy.rememberLazyListState
 import android.graphics.BitmapFactory
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -75,7 +87,7 @@ import sk.vespal.zverolekar.tr
 import java.time.LocalDate
 import java.util.UUID
 
-private val LIST_PADDING = PaddingValues(15.dp, 12.dp, 15.dp, 16.dp)
+private val LIST_PADDING = PaddingValues(12.dp, 2.dp, 12.dp, 12.dp)
 
 /** Všetky ambulancie na Slovensku, hľadanie bez GPS. */
 @Composable
@@ -83,40 +95,81 @@ fun AllScreen() {
     val now by rememberNow()
     var q by rememberSaveable { mutableStateOf("") }
     var kraj by rememberSaveable { mutableStateOf("") }
-    val list = remember(App.vets, q, kraj) {
+    var abc by rememberSaveable { mutableStateOf(false) }
+    val nearest = App.center != null && !abc
+    val list = remember(App.vets, App.center, q, kraj, nearest) {
         val words = fold(q).split(' ').filter { it.isNotEmpty() }
-        App.vets.filter { v -> (kraj.isEmpty() || v.kraj == kraj) && words.all { it in v.search } }
-            .sortedBy { fold(it.city + " " + it.name) }
+        val found = App.vets.filter { v -> (kraj.isEmpty() || v.kraj == kraj) && words.all { it in v.search } }
+        if (nearest) App.sorted(found) else found.sortedBy { fold(it.city + " " + it.name) }
     }
+    val state = rememberLazyListState()
+    LaunchedEffect(q, kraj, nearest) { state.scrollToItem(0) }
     Column(Modifier.fillMaxSize()) {
         Column(
-            Modifier.background(C.Surface).statusBarsPadding().padding(start = 15.dp, end = 15.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.background(C.Surface).statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 5.dp, bottom = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Title(tr("Všetky kliniky na Slovensku", "All clinics in Slovakia"))
-            OutlinedTextField(
-                q, { q = it }, Modifier.fillMaxWidth(), singleLine = true, shape = RoundedCornerShape(12.dp),
-                label = { Text(tr("Hľadať mesto alebo názov", "Search town or name")) }
-            )
-            KRAJE.keys.chunked(4).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { k ->
-                        BigButton(
-                            k, if (kraj == k) C.Teal else C.Soft, Modifier.weight(1f), height = 44.dp, size = 14,
-                            textColor = if (kraj == k) Color.White else C.Text
-                        ) { kraj = if (kraj == k) "" else k }
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Title(tr("Všetky kliniky", "All clinics"))
+                Text(
+                    "${App.vets.size} " + tr("na Slovensku", "in Slovakia"), color = C.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.End, modifier = Modifier.weight(1f)
+                )
             }
-            Text((KRAJE[kraj] ?: tr("Všetky kraje", "All regions")) + " · " + clinics(list.size), color = C.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            SearchField(q, tr("Hľadať mesto alebo názov", "Search town or name")) { q = it }
+            Segments(listOf("" to tr("Všetky", "All")) + KRAJE.keys.map { it to it }, kraj, firstWeight = 1.75f, size = 13) { kraj = it }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = LIST_PADDING, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                when {
+                    kraj.isNotEmpty() -> KRAJE[kraj] + " · " + clinics(list.size)
+                    q.isNotBlank() -> clinics(list.size)
+                    nearest -> tr("Zoradené od najbližšej", "Nearest first")
+                    else -> tr("Zoradené podľa miest", "Sorted by town")
+                },
+                color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            )
+            if (App.center != null) {
+                BigButton(
+                    if (abc) tr("Od najbližšej", "Nearest first") else tr("Podľa miest", "By town"), Color(0xFFE3EAF3),
+                    height = 36.dp, size = 13, textColor = C.Text
+                ) { abc = !abc }
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = LIST_PADDING, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (list.isEmpty() && App.vets.isNotEmpty()) item {
                 Text(tr("Nič sa nenašlo.", "Nothing found."), color = C.Muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(24.dp))
             }
             items(list, key = { it.id }) { VetCard(it, now) }
         }
     }
+}
+
+@Composable
+private fun SearchField(value: String, hint: String, onChange: (String) -> Unit) {
+    val shape = RoundedCornerShape(11.dp)
+    BasicTextField(
+        value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = hint }, singleLine = true,
+        textStyle = TextStyle(color = C.Text, fontSize = 16.sp), cursorBrush = SolidColor(C.Teal),
+        decorationBox = { field ->
+            Row(
+                Modifier.fillMaxWidth().height(46.dp).background(C.Field, shape).border(1.dp, C.Line, shape).padding(start = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Rounded.Search, null, tint = C.Muted, modifier = Modifier.size(21.dp))
+                Box(Modifier.weight(1f).padding(horizontal = 9.dp)) {
+                    if (value.isEmpty()) Text(hint, color = C.Muted, fontSize = 16.sp, maxLines = 1)
+                    field()
+                }
+                if (value.isNotEmpty()) Box(
+                    Modifier.size(46.dp).clickable(role = Role.Button) { onChange("") }, contentAlignment = Alignment.Center
+                ) { Icon(Icons.Rounded.Close, tr("Vymazať", "Clear"), tint = C.Muted, modifier = Modifier.size(20.dp)) }
+            }
+        }
+    )
 }
 
 @Composable
@@ -132,49 +185,67 @@ fun EmergencyScreen() {
     }
     val ask = rememberLocationRequest(onDenied = { Device.locationDenied(ctx) })
     val near = if (App.center != null) em.firstOrNull() else null
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item {
-            Column(
-                Modifier.fillMaxWidth().background(C.Red).statusBarsPadding().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
-            ) {
-                Text(tr("Pohotovosť", "Emergency"), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                if (near != null) {
-                    Column(
-                        Modifier.fillMaxWidth().background(C.Surface, RoundedCornerShape(16.dp)).clickable { App.detail = near }.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Text(tr("Najbližšia pohotovosť", "Nearest emergency clinic"), color = C.Muted, fontSize = 14.sp)
-                        Text(near.name, color = C.Text, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            km(App.dist(near) ?: 0.0) + tr(" od teba · ", " away · ") + near.address,
-                            color = C.Red, fontSize = 15.sp, fontWeight = FontWeight.SemiBold
-                        )
-                        if (near.phone.isNotEmpty()) {
-                            BigButton(tr("Zavolať hneď", "Call now"), C.Red, Modifier.fillMaxWidth().padding(top = 8.dp), Icons.Rounded.Call, 60.dp, 19) { Device.call(ctx, near) }
-                        }
-                        BigButton(tr("Navigovať", "Navigate"), C.Blue, Modifier.fillMaxWidth(), Icons.Rounded.NearMe, 50.dp, 16) { Device.navigate(ctx, near) }
-                    }
-                } else if (App.center == null) {
-                    BigButton(tr("Nájsť najbližšiu podľa polohy", "Find the nearest by location"), Color.White, Modifier.fillMaxWidth(), height = 54.dp, size = 16, textColor = C.Red) { ask() }
-                }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().background(C.Red).statusBarsPadding().padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(tr("Pohotovosť", "Emergency"), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            Text(tr("Najprv vždy zavolaj", "Always call first"), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp, 10.dp, 12.dp, 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (near != null) item { NearestEmergency(near, now) }
+            else if (App.center == null) item {
+                BigButton(tr("Nájsť najbližšiu podľa polohy", "Find the nearest by location"), C.Red, Modifier.fillMaxWidth(), Icons.Rounded.NearMe, 50.dp, 16) { ask() }
+            }
+            val rest = if (near != null) em.drop(1) else em
+            // najbližšie dve hneď, potom otvorené v okolí a až za nimi vzdialenejšie pohotovosti
+            if (rest.isNotEmpty()) item { Section(tr("Ďalšie pohotovosti", "Other emergency clinics")) }
+            items(rest.take(2), key = { it.id }) { VetCard(it, now) }
+            if (openNow.isNotEmpty()) item { Section(if (App.center != null) tr("Teraz otvorené v okolí", "Open now nearby") else tr("Teraz otvorené", "Open now")) }
+            items(openNow, key = { it.id }) { VetCard(it, now) }
+            if (rest.size > 2) item { Section(tr("Vzdialenejšie pohotovosti", "More distant emergency clinics")) }
+            items(rest.drop(2), key = { it.id }) { VetCard(it, now) }
+            item {
                 Text(
-                    tr("Vždy najprv zavolaj a over si, že majú službu. Údaje sa môžu zmeniť.", "Always call first to check they are on duty. Details may change."),
-                    color = Color.White, fontSize = 15.sp
+                    tr("Služby sa môžu zmeniť. Pred cestou si ich over telefonicky.", "Duty hours may change. Please call before you go."),
+                    color = C.Muted, fontSize = 13.sp, modifier = Modifier.padding(4.dp)
                 )
             }
         }
-        val rest = if (near != null) em.drop(1) else em
-        if (rest.isNotEmpty()) item { Section(tr("Ďalšie pohotovosti", "Other emergency clinics")) }
-        items(rest, key = { it.id }) { Box(Modifier.padding(horizontal = 15.dp)) { VetCard(it, now) } }
-        if (openNow.isNotEmpty()) item { Section(tr("Teraz otvorené ambulancie", "Clinics open right now")) }
-        items(openNow, key = { it.id }) { Box(Modifier.padding(horizontal = 15.dp)) { VetCard(it, now) } }
+    }
+}
+
+@Composable
+private fun NearestEmergency(v: Vet, now: LocalDateTime) {
+    val ctx = LocalContext.current
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxWidth().clip(shape).background(C.Surface).border(2.dp, C.Red, shape).clickable { App.detail = v }.padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Image(painterResource(R.drawable.pes_macka), null, Modifier.size(42.dp).background(C.Thumb, RoundedCornerShape(11.dp)))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(tr("Najbližšia pohotovosť", "Nearest emergency clinic"), color = C.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    v.name + if (v.city.isNotEmpty() && fold(v.city) !in fold(v.name)) ", ${v.city}" else "",
+                    color = C.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
+                )
+                StatusLine(v, now, tags = false)
+            }
+            App.dist(v)?.let { Text(km(it), color = C.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (v.phone.isNotEmpty()) BigButton(tr("Zavolať hneď", "Call now"), C.Red, Modifier.weight(1.5f), Icons.Rounded.Call, 48.dp, 16) { Device.call(ctx, v) }
+            BigButton(tr("Trasa", "Route"), C.Blue, Modifier.weight(1f), Icons.Rounded.NearMe, 48.dp, 16) { Device.navigate(ctx, v) }
+        }
     }
 }
 
 @Composable
 private fun Section(t: String) =
-    Text(t, color = C.Text, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
+    Text(t, color = C.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 2.dp, top = 4.dp))
 
 @Composable
 fun DetailScreen(v: Vet) {

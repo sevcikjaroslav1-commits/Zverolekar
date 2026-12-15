@@ -1,5 +1,9 @@
 package sk.vespal.zverolekar.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.material3.Typography
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -17,10 +21,10 @@ object C {
     val Teal = Color(0xFF16808A)
     val TealDark = Color(0xFF0F5D65)
     val Accent = Color(0xFF1F9EA3)
-    val Green = Color(0xFF0F8F69)
+    val Green = Color(0xFF0B7F5C)
     val GreenSoft = Color(0xFFDCF3E8)
     val GreenText = Color(0xFF0A6350)
-    val Blue = Color(0xFF2A75DC)
+    val Blue = Color(0xFF1F68CF)
     val Red = Color(0xFFB3261E)
     val RedSoft = Color(0xFFFDE3E2)
     val RedText = Color(0xFFB3302C)
@@ -36,6 +40,8 @@ fun ZvTheme(content: @Composable () -> Unit) {
             primary = C.Teal, onPrimary = Color.White, background = C.Bg, surface = C.Surface,
             onSurface = C.Text, onBackground = C.Text, surfaceContainerHigh = C.Surface, outline = C.Line
         ),
+        // bez roztiahnutých písmen a vysokých riadkov, aby sa na obrazovku zmestilo viac
+        typography = Typography(bodyLarge = TextStyle(fontSize = 16.sp, lineHeight = 1.25.em, letterSpacing = 0.sp)),
         content = content
     )
 }

@@ -165,7 +165,7 @@ fun MapPane(vets: List<Vet>, center: Pos?, radius: Int, gps: Boolean, onVet: (Ve
         // Počkaj, kým má mapa rozmery, inak by sa záber vypočítal zle.
         view.post {
             if (view.width > 0 && view.height > 0) {
-                m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, px(8), px(34), px(8), px(34)), 600)
+                m.easeCamera(CameraUpdateFactory.newLatLngBounds(b, px(8), px(24), px(8), px(6)), 600)
             }
         }
     }

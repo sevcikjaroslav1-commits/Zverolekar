@@ -1,10 +1,13 @@
 package sk.vespal.zverolekar.ui
 
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,21 +23,16 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -45,20 +43,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import sk.vespal.zverolekar.App
@@ -66,9 +58,6 @@ import sk.vespal.zverolekar.Device
 import sk.vespal.zverolekar.R
 import sk.vespal.zverolekar.fold
 import sk.vespal.zverolekar.tr
-import kotlin.math.roundToInt
-
-private val STEPS = listOf(20, 50, 100, 0)
 
 @Composable
 fun MapScreen() {
@@ -79,58 +68,41 @@ fun MapScreen() {
     val radius = if (center == null) 0 else App.radius
     val vets = remember(App.vets, center, radius, App.onlyOpen, App.onlyEmergency, now) { App.visible(now) }
 
+    val listState = rememberLazyListState()
+    LaunchedEffect(center, radius, App.onlyOpen, App.onlyEmergency) { listState.scrollToItem(0) }
+    val mapHeight = (LocalConfiguration.current.screenHeightDp * 0.27f).dp.coerceIn(170.dp, 300.dp)
+
     Column(Modifier.fillMaxSize()) {
         Column(
             Modifier
                 .background(C.Surface)
                 .statusBarsPadding()
-                .padding(start = 15.dp, end = 15.dp, top = 8.dp, bottom = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 3.dp, bottom = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    if (center == null) tr("Celé Slovensko", "All of Slovakia") else tr("Veterinári v okolí", "Vets nearby"),
-                    color = C.Text, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1
-                )
-                SkFlag(Modifier.padding(start = 8.dp))
-                Box(Modifier.weight(1f))
-                Image(painterResource(R.drawable.logo), null, Modifier.height(40.dp).width(33.dp))
-                Text(" Zverolekár", color = C.Teal, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-            }
-            LocationRow { picking = true }
-        }
-        Box(Modifier.fillMaxWidth().weight(0.95f)) {
-            MapPane(vets, center, radius, App.fromGps, { App.detail = it }, Modifier.fillMaxSize())
-            RadiusBox(
-                radius, Modifier.align(Alignment.TopEnd).padding(12.dp)
+            Header { picking = true }
+            Segments(
+                listOf(20 to "20 km", 50 to "50 km", 100 to "100 km", 0 to tr("Celé SR", "All SK")), radius
             ) { r ->
-                if (r == 0 && center == null) return@RadiusBox
+                if (r == 0 && center == null) return@Segments
                 App.pickRadius(ctx, r)
-                if (center == null) picking = true
+                if (center == null) picking = true // bez polohy okruh nemá stred
             }
-            Row(
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, bottom = 26.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Chip(tr("Otvorené teraz", "Open now"), App.onlyOpen, C.Accent) { App.onlyOpen = it }
-                Chip(tr("Pohotovosť", "Emergency"), App.onlyEmergency, Color(0xFFDC4040)) { App.onlyEmergency = it }
-            }
+        }
+        MapPane(vets, center, radius, App.fromGps, { App.detail = it }, Modifier.fillMaxWidth().height(mapHeight).clipToBounds())
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Chip(tr("Otvorené", "Open now"), App.onlyOpen, Color(0xFF1FAE7E)) { App.onlyOpen = it }
+            Chip(tr("Pohotovosť", "Emergency"), App.onlyEmergency, Color(0xFFDC4040)) { App.onlyEmergency = it }
+            Text(clinics(vets.size), color = C.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, maxLines = 1, modifier = Modifier.weight(1f))
         }
         LazyColumn(
-            Modifier.fillMaxWidth().weight(1f),
-            contentPadding = PaddingValues(15.dp, 12.dp, 15.dp, 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier.fillMaxWidth().weight(1f), state = listState,
+            contentPadding = PaddingValues(12.dp, 2.dp, 12.dp, 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            item {
-                Text(
-                    clinics(vets.size) + if (radius > 0) tr(" do $radius km", " within $radius km") else "",
-                    color = C.Muted, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
-                )
-            }
             if (vets.isEmpty() && App.vets.isNotEmpty()) item { Empty(radius) }
             items(vets, key = { it.id }) { VetCard(it, now) }
         }
@@ -157,88 +129,39 @@ private fun Empty(radius: Int) {
 }
 
 @Composable
-private fun LocationRow(onClick: () -> Unit) {
+private fun Header(onChange: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(C.Field)
-            .border(1.dp, C.Line, shape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .heightIn(min = 46.dp)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
-    ) {
-        if (App.locating) CircularProgressIndicator(Modifier.size(20.dp), color = C.Accent, strokeWidth = 2.dp)
-        else Icon(Icons.Rounded.MyLocation, null, tint = C.Muted, modifier = Modifier.size(20.dp))
-        val around = tr("okolie", "nearby")
-        Text(
-            buildAnnotatedString {
-                append(
-                    when {
-                        App.center == null && App.locating -> tr("Zisťujem polohu…", "Finding your location…")
-                        App.center == null -> tr("Vyber polohu alebo mesto", "Choose location or town")
-                        App.fromGps -> tr("Moja poloha: ", "My location: ")
-                        else -> tr("Mesto: ", "Town: ")
-                    }
-                )
-                if (App.center != null) withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                    append(if (App.centerName.isEmpty()) "GPS" else "${App.centerName} & $around")
-                }
-            },
-            color = C.Text, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-        )
-        Icon(Icons.Rounded.ChevronRight, null, tint = C.Muted)
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun RadiusBox(radius: Int, modifier: Modifier, onPick: (Int) -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    val label = tr("Okruh: ", "Radius: ")
-    fun name(r: Int) = if (r == 0) tr("celé SR", "all") else "$r km"
-    var pos by remember(radius) { mutableStateOf(STEPS.indexOf(radius).coerceAtLeast(0).toFloat()) }
-    val current = name(STEPS[pos.roundToInt().coerceIn(0, 3)])
-    Column(
-        modifier
-            .width(176.dp)
-            .shadow(3.dp, shape)
-            .background(C.Surface, shape)
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp)
-    ) {
-        Text(
-            buildAnnotatedString {
-                append(label)
-                withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(current) }
-            },
-            color = C.Text, fontSize = 14.sp
-        )
-        Slider(
-            value = pos,
-            onValueChange = { pos = it },
-            onValueChangeFinished = {
-                val i = pos.roundToInt().coerceIn(0, 3)
-                pos = i.toFloat()
-                onPick(STEPS[i])
-                if (App.center == null) pos = 3f // bez polohy okruh nemá stred
-            },
-            valueRange = 0f..3f,
-            steps = 2,
-            thumb = { Box(Modifier.size(22.dp).shadow(3.dp, CircleShape).background(Color.White, CircleShape).border(2.dp, C.Accent, CircleShape)) },
-            track = { s ->
-                SliderDefaults.Track(
-                    sliderState = s, modifier = Modifier.height(5.dp), thumbTrackGapSize = 0.dp, drawStopIndicator = null,
-                    colors = SliderDefaults.colors(
-                        activeTrackColor = C.Accent, inactiveTrackColor = Color(0xFFD5DAEA),
-                        activeTickColor = Color.White, inactiveTickColor = C.Accent
-                    )
-                )
-            },
-            modifier = Modifier.height(40.dp).semantics { contentDescription = label + current }
-        )
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Image(painterResource(R.drawable.logo), "Zverolekár", Modifier.height(40.dp).width(33.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (App.center == null) tr("Celé Slovensko", "All of Slovakia") else tr("Veterinári v okolí", "Vets nearby"),
+                color = C.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                when {
+                    App.locating && App.center == null -> tr("Zisťujem polohu…", "Finding your location…")
+                    App.center == null -> tr("Vyber polohu alebo mesto", "Choose location or town")
+                    App.centerName.isEmpty() -> tr("Moja poloha", "My location")
+                    else -> App.centerName + tr(" a okolie", " and nearby")
+                },
+                color = C.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(
+            Modifier
+                .clip(shape)
+                .background(C.Field)
+                .border(1.dp, C.Line, shape)
+                .clickable(role = Role.Button, onClick = onChange)
+                .height(42.dp)
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (App.locating) CircularProgressIndicator(Modifier.size(17.dp), color = C.Accent, strokeWidth = 2.dp)
+            else Icon(Icons.Rounded.MyLocation, null, tint = C.Teal, modifier = Modifier.size(18.dp))
+            Text(tr("Zmeniť", "Change"), color = C.TealDark, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
     }
 }
 
@@ -247,12 +170,12 @@ private fun Chip(text: String, on: Boolean, dot: Color, onChange: (Boolean) -> U
     val shape = RoundedCornerShape(20.dp)
     Row(
         Modifier
-            .shadow(3.dp, shape)
             .clip(shape)
             .background(if (on) C.Teal else C.Surface)
+            .border(1.dp, if (on) C.Teal else C.Line, shape)
             .toggleable(on, role = Role.Checkbox, onValueChange = onChange)
-            .height(40.dp)
-            .padding(horizontal = 14.dp),
+            .height(38.dp)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {

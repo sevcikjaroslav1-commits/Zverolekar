@@ -30,6 +30,7 @@ def tap(text, last=False, wait=2.5):
     return False
 
 
+adb("shell", "wm", "size", "720x1520"); adb("shell", "wm", "density", "320")
 adb("shell", "settings", "put", "global", "window_animation_scale", "0")
 adb("shell", "cmd", "locale", "set-app-locales", PKG, "--locales", "sk-SK")
 adb("emu", "geo", "fix", "18.600", "48.755")
@@ -48,13 +49,12 @@ tap("Kliniky"); shot("2-kliniky")
 tap("Pohotovosť"); shot("3-pohotovost")
 tap("Profil"); shot("4-profil")
 tap("Mapa", wait=10)
-tap("Otvorené teraz"); shot("5-otvorene"); tap("Otvorené teraz")
+tap("Otvorené"); shot("5-otvorene"); tap("Otvorené")
 x = adb("exec-out", "cat", "/sdcard/u.xml").decode("utf-8", "replace")
-w, h = map(int, re.search(rb"(\d+)x(\d+)", adb("shell", "wm", "size")).groups())
+w, h = 720, 1520
 adb("shell", "input", "tap", str(w // 2), str(int(h * 0.66))); time.sleep(3); shot("6-detail")
 adb("shell", "input", "keyevent", "BACK"); time.sleep(2)
-for t in re.findall(r'text="([^"]*&amp; okolie)"', x)[:1]:
-    tap(t)
+tap("Zmeniť")
 shot("7-kde-hladat")
 tap("Celé Slovensko", last=True, wait=12); shot("8-cele-slovensko")
 (OUT / "log.txt").write_bytes(adb("logcat", "-d", "-t", "6000"))
