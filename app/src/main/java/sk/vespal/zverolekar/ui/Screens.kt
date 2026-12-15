@@ -201,11 +201,11 @@ fun EmergencyScreen() {
             val rest = if (near != null) em.drop(1) else em
             // najbližšie dve hneď, potom otvorené v okolí a až za nimi vzdialenejšie pohotovosti
             if (rest.isNotEmpty()) item { Section(tr("Ďalšie pohotovosti", "Other emergency clinics")) }
-            items(rest.take(2), key = { it.id }) { VetCard(it, now) }
+            items(rest.take(2), key = { it.id }) { VetCard(it, now, emergencyTag = false) }
             if (openNow.isNotEmpty()) item { Section(if (App.center != null) tr("Teraz otvorené v okolí", "Open now nearby") else tr("Teraz otvorené", "Open now")) }
             items(openNow, key = { it.id }) { VetCard(it, now) }
             if (rest.size > 2) item { Section(tr("Vzdialenejšie pohotovosti", "More distant emergency clinics")) }
-            items(rest.drop(2), key = { it.id }) { VetCard(it, now) }
+            items(rest.drop(2), key = { it.id }) { VetCard(it, now, emergencyTag = false) }
             item {
                 Text(
                     tr("Služby sa môžu zmeniť. Pred cestou si ich over telefonicky.", "Duty hours may change. Please call before you go."),
@@ -232,7 +232,7 @@ private fun NearestEmergency(v: Vet, now: LocalDateTime) {
                     v.name + if (v.city.isNotEmpty() && fold(v.city) !in fold(v.name)) ", ${v.city}" else "",
                     color = C.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
-                StatusLine(v, now, tags = false)
+                StatusLine(v, now, emergencyTag = false)
             }
             App.dist(v)?.let { Text(km(it), color = C.Text, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
         }

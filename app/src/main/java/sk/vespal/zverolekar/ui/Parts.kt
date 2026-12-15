@@ -162,7 +162,7 @@ fun Card(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 
 /** Nízka karta: vzdialenosť vľavo, údaje v strede, Volať a Trasa vpravo. */
 @Composable
-fun VetCard(v: Vet, now: LocalDateTime) {
+fun VetCard(v: Vet, now: LocalDateTime, emergencyTag: Boolean = true) {
     val ctx = LocalContext.current
     Card {
         Row(
@@ -178,9 +178,9 @@ fun VetCard(v: Vet, now: LocalDateTime) {
                 App.dist(v)?.let { Text(km(it), color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(v.name, color = C.Text, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                StatusLine(v, now)
-                Text(v.address, color = C.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(v.shortName, color = C.Text, fontSize = 15.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                StatusLine(v, now, emergencyTag = emergencyTag)
+                Text(v.cityFirst, color = C.Muted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 when {
@@ -212,7 +212,7 @@ private fun MiniAction(icon: ImageVector, label: String, bg: Color, fg: Color = 
 /** „Otvorené do 17:00“ a podobne, v jednom riadku s farebnou bodkou. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StatusLine(v: Vet, now: LocalDateTime, tags: Boolean = true) {
+fun StatusLine(v: Vet, now: LocalDateTime, emergencyTag: Boolean = true) {
     val st = v.hours?.at(now)
     val (text, fg, dot) = when (st?.state) {
         Open.YES -> Triple(st.until?.let { tr("Otvorené do ", "Open until ") + Hours.hm(it) } ?: tr("Nonstop 24/7", "Open 24/7"), C.GreenText, Color(0xFF1FAE7E))
@@ -224,8 +224,8 @@ fun StatusLine(v: Vet, now: LocalDateTime, tags: Boolean = true) {
             Box(Modifier.size(8.dp).background(dot, CircleShape))
             Text(" $text", color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-        if (tags && v.emergency) Tag(tr("Pohotovosť", "Emergency"), C.RedSoft, C.RedText)
-        if (tags && v.unsure) Tag(tr("Over telefonicky", "Call to check"), Color(0xFFFFF0D6), Color(0xFF7A4B00))
+        if (emergencyTag && v.emergency) Tag(tr("Pohotovosť", "Emergency"), C.RedSoft, C.RedText)
+        if (v.unsure) Tag(tr("Over telefonicky", "Call to check"), Color(0xFFFFF0D6), Color(0xFF7A4B00))
     }
 }
 

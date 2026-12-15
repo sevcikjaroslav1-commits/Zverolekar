@@ -37,6 +37,10 @@ class Vet(
         get() = rawName.ifEmpty { tr("Veterinárna ambulancia", "Vet clinic") + if (city.isNotEmpty()) " $city" else "" }
     val address: String
         get() = listOf(street, city).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { KRAJE[kraj] ?: "" }
+    /** Kratší názov a mesto na začiatku, aby sa na karte neuseklo to dôležité. */
+    val shortName: String get() = name.replace(Regex("^Veterin[aá]rna ambulancia(?= \\S)", RegexOption.IGNORE_CASE), "Vet. ambulancia")
+    val cityFirst: String
+        get() = listOf(city, street).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { KRAJE[kraj] ?: "" }
     val search: String by lazy { fold("$rawName $city $street veterinar") }
 }
 
