@@ -91,6 +91,7 @@ fun StatusPills(v: Vet, now: LocalDateTime) {
             else -> Pill(tr("Hodiny neuvedené", "Hours unknown") + dist, C.Grey, C.Muted)
         }
         if (v.emergency) Pill(if (v.hours?.nonstop == true) tr("Pohotovosť 24/7", "Emergency 24/7") else tr("Pohotovosť", "Emergency"), C.RedSoft, C.RedText)
+        if (v.unsure) Pill(tr("Over telefonicky", "Call to check"), Color(0xFFFFF0D6), Color(0xFF7A4B00))
     }
 }
 

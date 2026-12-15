@@ -31,7 +31,7 @@ val KRAJE = linkedMapOf(
 
 class Vet(
     val id: String, private val rawName: String, val pos: Pos, val city: String, val street: String,
-    val kraj: String, val phone: String, val web: String, val hours: Hours?, val hoursRaw: String, val emergency: Boolean
+    val kraj: String, val phone: String, val web: String, val hours: Hours?, val hoursRaw: String, val emergency: Boolean, val unsure: Boolean
 ) {
     val name: String
         get() = rawName.ifEmpty { tr("Veterinárna ambulancia", "Vet clinic") + if (city.isNotEmpty()) " $city" else "" }
@@ -150,7 +150,7 @@ object App {
                     val h = it.optString("h")
                     Vet(it.getString("id"), it.optString("n"), Pos(it.getDouble("la"), it.getDouble("lo")), it.optString("c"),
                         it.optString("a"), it.optString("k"), it.optString("p"), it.optString("w"),
-                        runCatching { Hours.parse(h) }.getOrNull(), h, it.optInt("e") == 1)
+                        runCatching { Hours.parse(h) }.getOrNull(), h, it.optInt("e") == 1, it.optInt("u") == 1)
                 }
             }
         )

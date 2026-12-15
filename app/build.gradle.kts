@@ -93,7 +93,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
 
     // Mapa: MapLibre (open source) + mapové podklady OpenFreeMap
-    implementation("org.maplibre.gl:android-sdk-opengl:13.8.1")
+    implementation("org.maplibre.gl:android-sdk-opengl:13.7.1")
 
     testImplementation("junit:junit:4.13.2")
 }

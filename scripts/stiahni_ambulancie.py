@@ -114,6 +114,12 @@ def overture(regions, places):
         p = e["properties"]
         lon, lat = e["geometry"]["coordinates"][:2]
         name = ((p.get("names") or {}).get("primary") or "").strip()
+        if re.search("[ĂÄĹ][^a-z ]", name):  # pokazená diakritika (UTF-8 čítané ako cp1250)
+            try:
+                name = name.encode("cp1250").decode("utf-8")
+            except UnicodeError:
+                pass
+        name = re.sub(r"\s+", " ", name)
         n = fold(name)
         is_vet = "veterinary_care" in ((p.get("taxonomy") or {}).get("hierarchy") or []) or \
             re.search(r"veterinarn[ae] (ambul|klin|nemoc|polik|stred|centr|ordin)|zverolekar", n)
@@ -123,7 +129,9 @@ def overture(regions, places):
         web = ((p.get("websites") or []) + (p.get("socials") or []) + [""])[0]
         tel = phone({"phone": (p.get("phones") or [""])[0]})
         conf = p.get("confidence") or 0
-        if NOT_VET.search(n) or conf < 0.4 or not (web or tel):
+        clinic = re.search(r"veterinarn[aey] +(ambul|klin|nemoc|polik|stred|centr)", n) and not re.search(r"kremat|distrib|pripravk", n)
+        vetlike = re.search(r"vet|mvdr|zverolek|klinik|ambul|animal|doktor|doctor", n)
+        if (NOT_VET.search(n) and not clinic) or conf < 0.2 or not (web or tel) or not (tel or vetlike):
             skipped.append(f"{name} ({conf:.2f})")
             continue
         a = (p.get("addresses") or [{}])[0]
@@ -133,6 +141,8 @@ def overture(regions, places):
             street = street.title()
         v = {"id": "o" + e["id"].replace("-", "")[:14], "n": name, "la": round(lat, 6), "lo": round(lon, 6), "c": city,
              "a": "" if fold(street) == fold(city) else street, "k": kraj, "p": tel, "w": web, "h": "", "_": conf}
+        if conf < 0.45 or not vetlike:
+            v["u"] = 1  # neisté: apka poradí overiť si ju telefonicky
         if re.search(r"pohotovost|non-?stop|24/7", n):
             v["e"] = 1
         out.append(v)
@@ -240,7 +250,7 @@ def main():
             added += v["id"][0] == "o"
         else:
             for k, x in v.items():
-                if x and not o.get(k):
+                if x and not o.get(k) and k != "u":
                     o[k] = x
     for i, ch in fix.get("upravit", {}).items():
         for v in items:
@@ -260,7 +270,7 @@ def main():
     OUT.write_text('{"updated":"%s",\n"towns":%s,\n"items":[\n%s\n]}\n' % (
         datetime.date.today().isoformat(), json.dumps(towns, ensure_ascii=False, separators=(",", ":")), rows), "utf-8")
     c = lambda f: sum(1 for v in items if f in v)
-    print(f"Spolu {len(items)}: telefón {c('p')}, hodiny {c('h')}, web {c('w')}, pohotovosť {c('e')}")
+    print(f"Spolu {len(items)}: telefón {c('p')}, hodiny {c('h')}, web {c('w')}, pohotovosť {c('e')}, neisté {c('u')}")
 
 
 if __name__ == "__main__":
