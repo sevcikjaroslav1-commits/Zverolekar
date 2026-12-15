@@ -57,4 +57,4 @@ for t in re.findall(r'text="([^"]*&amp; okolie)"', x)[:1]:
     tap(t)
 shot("7-kde-hladat")
 tap("Celé Slovensko", last=True, wait=12); shot("8-cele-slovensko")
-(OUT / "log.txt").write_bytes(adb("logcat", "-d", "-t", "400", "AndroidRuntime:E", "Mbgl:W", "*:S"))
+(OUT / "log.txt").write_bytes(adb("logcat", "-d", "-t", "6000"))
