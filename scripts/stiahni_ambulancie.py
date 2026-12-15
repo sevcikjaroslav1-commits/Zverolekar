@@ -3,7 +3,7 @@
 doplní ich o Overture Maps (firmy zo stránok na Facebooku, Foursquare a pod.) a uloží ich do app/src/main/assets/vets.json. Ručné opravy sú v data/opravy.json.
 Potrebuje osmium (apt install osmium-tool) a overturemaps (pip install overturemaps).
 Údaje © prispievatelia OpenStreetMap, licencia ODbL; Overture Maps Foundation, CDLA-Permissive-2.0 / Apache-2.0."""
-import datetime, json, math, pathlib, re, subprocess, tempfile, unicodedata
+import datetime, json, math, pathlib, re, shutil, subprocess, tempfile, unicodedata
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "app/src/main/assets/vets.json"
@@ -19,18 +19,22 @@ def load():
     """Vráti (prvky ambulancií, sídla, hranice krajov)."""
     with tempfile.TemporaryDirectory() as tmp:
         t = pathlib.Path(tmp)
-        for url in PBF:
-            r = subprocess.run(["curl", "-fsSL4", "--retry", "4", "--retry-all-errors", "--retry-delay", "15", "--connect-timeout", "30",
-                                "--speed-limit", "20000", "--speed-time", "60",
+        # GitHub Actions si výpis odkladá do ~/osm, aby sa 330 MB nesťahovalo pri každom zostavení
+        pbf = pathlib.Path.home() / "osm" / "sk.pbf"
+        pbf.parent.mkdir(exist_ok=True)
+        for url in PBF * 2 if not pbf.exists() else []:
+            print("Sťahujem", url, flush=True)
+            r = subprocess.run(["curl", "-fsSL4", "--connect-timeout", "20", "--max-time", "420", "--speed-limit", "400000", "--speed-time", "30",
                                 "-A", "Zverolekar-app/1.0 (VESPAL s. r. o.)", "-o", str(t / "sk.pbf"), url])
             if r.returncode == 0:
-                print("Zdroj:", url, (t / "sk.pbf").stat().st_size >> 20, "MB", flush=True)
+                shutil.move(t / "sk.pbf", pbf)
                 break
-        else:
+        if not pbf.exists():
             raise SystemExit("Výpis Slovenska sa nepodarilo stiahnuť.")
+        print("Výpis:", pbf.stat().st_size >> 20, "MB", flush=True)
 
         def export(name, *filters):
-            subprocess.run(["osmium", "tags-filter", "-O", "-o", t / f"{name}.pbf", t / "sk.pbf", *filters], check=True)
+            subprocess.run(["osmium", "tags-filter", "-O", "-o", t / f"{name}.pbf", pbf, *filters], check=True)
             subprocess.run(["osmium", "export", "-O", "-u", "type_id", "-f", "geojsonseq", "-x", "print_record_separator=false",
                             "-o", t / f"{name}.seq", t / f"{name}.pbf"], check=True)
             return [json.loads(x) for x in (t / f"{name}.seq").read_text("utf-8").splitlines() if x.strip()]

@@ -17,13 +17,20 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      - id: tyzden
+        run: echo "w=$(date +%G-%V)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/osm
+          key: osm-${{ steps.tyzden.outputs.w }}
+
       - name: Aktualizovať zoznam ambulancií z OpenStreetMap
         run: |
           if python3 -c "import json,datetime as d;u=json.load(open('app/src/main/assets/vets.json'))['updated'];exit(not(u and (d.date.today()-d.date.fromisoformat(u)).days<7))"; then
             echo "Zoznam je čerstvý."; exit 0
           fi
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool && pip install -q --break-system-packages overturemaps
-          python3 scripts/stiahni_ambulancie.py || echo "::warning::Zoznam sa nepodarilo obnoviť, použije sa uložený."
+          timeout 900 python3 scripts/stiahni_ambulancie.py || echo "::warning::Zoznam sa nepodarilo obnoviť, použije sa uložený."
 
       - name: Skontrolovať zoznam
         run: |
