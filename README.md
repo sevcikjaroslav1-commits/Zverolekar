@@ -20,7 +20,7 @@ Ručné opravy patria do `data/opravy.json`: `pridat` (nová ambulancia), `uprav
 ```
 
 ## Inštalácia do telefónu
-Každý push do `main` zostaví APK a dá ho do **Releases**. V telefóne stiahni `Zverolekar-N-debug.apk` a nainštaluj.
+Každý push do `main` zostaví APK a dá ho do **Releases**. V telefóne stiahni `Zverolekar-N-telefon.apk` a nainštaluj.
 
 ## Google Play
 So secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` vznikne aj podpísaný `.aab`.

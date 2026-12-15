@@ -29,6 +29,8 @@ val KRAJE = linkedMapOf(
     "ZA" to "Žilinský kraj", "BB" to "Banskobystrický kraj", "PO" to "Prešovský kraj", "KE" to "Košický kraj"
 )
 
+private val GENERIC = Regex("^Veterin[aá]rna ambulancia(?= \\S)", RegexOption.IGNORE_CASE)
+
 class Vet(
     val id: String, private val rawName: String, val pos: Pos, val city: String, val street: String,
     val kraj: String, val phone: String, val web: String, val hours: Hours?, val hoursRaw: String, val emergency: Boolean, val unsure: Boolean
@@ -38,7 +40,7 @@ class Vet(
     val address: String
         get() = listOf(street, city).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { KRAJE[kraj] ?: "" }
     /** Kratší názov a mesto na začiatku, aby sa na karte neuseklo to dôležité. */
-    val shortName: String get() = name.replace(Regex("^Veterin[aá]rna ambulancia(?= \\S)", RegexOption.IGNORE_CASE), "Vet. ambulancia")
+    val shortName: String get() = name.replace(GENERIC, "Vet. ambulancia")
     val cityFirst: String
         get() = listOf(city, street).filter { it.isNotEmpty() }.joinToString(", ").ifEmpty { KRAJE[kraj] ?: "" }
     val search: String by lazy { fold("$rawName $city $street veterinar") }

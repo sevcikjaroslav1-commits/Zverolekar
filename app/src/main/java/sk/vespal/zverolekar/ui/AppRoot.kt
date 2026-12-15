@@ -45,7 +45,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -75,11 +77,16 @@ fun AppRoot() {
     Box(Modifier.fillMaxSize().background(C.Bg)) {
         Column(Modifier.fillMaxSize()) {
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    Tab.MAP -> MapScreen()
-                    Tab.ALL -> AllScreen()
-                    Tab.EMERGENCY -> EmergencyScreen()
-                    Tab.PROFILE -> ProfileScreen()
+                // Mapa ostáva načítaná aj pod ostatnými záložkami, inak by sa pri každom návrate vytvárala odznova.
+                Box(if (tab == Tab.MAP) Modifier else Modifier.clearAndSetSemantics {}) { MapScreen() }
+                if (tab != Tab.MAP) {
+                    Box(Modifier.fillMaxSize().background(C.Bg).pointerInput(Unit) {}) {
+                        when (tab) {
+                            Tab.ALL -> AllScreen()
+                            Tab.EMERGENCY -> EmergencyScreen()
+                            else -> ProfileScreen()
+                        }
+                    }
                 }
             }
             BottomNav(tab) { tab = it }

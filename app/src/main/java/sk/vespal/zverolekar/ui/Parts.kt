@@ -34,9 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -174,7 +177,7 @@ fun VetCard(v: Vet, now: LocalDateTime, emergencyTag: Boolean = true) {
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Column(Modifier.width(46.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Image(painterResource(R.drawable.pes_macka), null, Modifier.size(38.dp).background(C.Thumb, RoundedCornerShape(10.dp)))
+                Image(petPicture(), null, Modifier.size(38.dp).background(C.Thumb, RoundedCornerShape(10.dp)))
                 App.dist(v)?.let { Text(km(it), color = C.Text, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false) }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -257,6 +260,17 @@ fun <T> Segments(items: List<Pair<T, String>>, selected: T, modifier: Modifier =
             }
         }
     }
+}
+
+private var petBitmap: ImageBitmap? = null
+
+/** Psík s mačkou nakreslený raz a použitý na všetkých kartách (plynulejšie posúvanie). */
+@Composable
+fun petPicture(): ImageBitmap {
+    val ctx = LocalContext.current
+    return petBitmap ?: ContextCompat.getDrawable(ctx, R.drawable.pes_macka)!!
+        .toBitmap((ctx.resources.displayMetrics.density * 64).toInt(), (ctx.resources.displayMetrics.density * 64).toInt())
+        .asImageBitmap().also { petBitmap = it }
 }
 
 @Composable

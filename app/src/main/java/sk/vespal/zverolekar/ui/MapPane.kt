@@ -186,10 +186,10 @@ fun MapPane(vets: List<Vet>, center: Pos?, radius: Int, gps: Boolean, onVet: (Ve
                 val img = pins[kind]
                 val w = img.width * scr.size
                 val h = img.height * scr.size
-                if (o.x < -w || o.y < 0 || o.x > size.width + w || o.y > size.height + h) continue
+                if (o.x < -w || o.y < 0f || o.x > size.width + w || o.y > size.height + h) continue
                 drawImage(
                     img, dstOffset = IntOffset((o.x - w / 2).roundToInt(), (o.y - h).roundToInt()),
-                    dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Medium
+                    dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Low
                 )
             }
         }

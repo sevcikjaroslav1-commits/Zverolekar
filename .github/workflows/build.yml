@@ -55,15 +55,15 @@ jobs:
       - name: Testy
         run: gradle :app:testDebugUnitTest --stacktrace
 
-      - name: Zostaviť debug APK (na inštaláciu do telefónu)
+      - name: Zostaviť rýchle APK (na inštaláciu do telefónu)
         run: |
-          gradle :app:assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk Zverolekar-${{ github.run_number }}-debug.apk
+          gradle :app:assemblePhone --stacktrace
+          cp app/build/outputs/apk/phone/app-phone.apk Zverolekar-${{ github.run_number }}-telefon.apk
 
       - uses: actions/upload-artifact@v4
         with:
-          name: Zverolekar-debug-apk
-          path: Zverolekar-${{ github.run_number }}-debug.apk
+          name: Zverolekar-telefon-apk
+          path: Zverolekar-${{ github.run_number }}-telefon.apk
 
       - name: Zostaviť podpísaný AAB pre Google Play
         if: env.KEYSTORE_BASE64 != ''
@@ -84,9 +84,9 @@ jobs:
           name: Zverolekár 1.0.${{ github.run_number }}
           make_latest: true
           body: |
-            Nainštaluj **Zverolekar-${{ github.run_number }}-debug.apk** do telefónu.
+            Nainštaluj **Zverolekar-${{ github.run_number }}-telefon.apk** do telefónu.
             Súbor .aab (ak je priložený) je pre Google Play Console.
           files: |
-            Zverolekar-${{ github.run_number }}-debug.apk
+            Zverolekar-${{ github.run_number }}-telefon.apk
             Zverolekar-${{ github.run_number }}.aab
           fail_on_unmatched_files: false

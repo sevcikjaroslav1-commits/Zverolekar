@@ -225,7 +225,7 @@ private fun NearestEmergency(v: Vet, now: LocalDateTime) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Image(painterResource(R.drawable.pes_macka), null, Modifier.size(42.dp).background(C.Thumb, RoundedCornerShape(11.dp)))
+            Image(petPicture(), null, Modifier.size(42.dp).background(C.Thumb, RoundedCornerShape(11.dp)))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(tr("Najbližšia pohotovosť", "Nearest emergency clinic"), color = C.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(
@@ -425,7 +425,7 @@ private fun PetPhoto(path: String?, size: Int) {
     val bmp = remember(path) { path?.let { runCatching { BitmapFactory.decodeFile(it)?.asImageBitmap() }.getOrNull() } }
     val m = Modifier.size(size.dp).clip(CircleShape).background(C.Thumb)
     if (bmp != null) Image(bmp, null, m, contentScale = ContentScale.Crop)
-    else Image(painterResource(R.drawable.pes_macka), null, m.padding((size / 8).dp))
+    else Image(petPicture(), null, m.padding((size / 8).dp))
 }
 
 @Composable

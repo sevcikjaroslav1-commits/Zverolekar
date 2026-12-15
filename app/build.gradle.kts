@@ -56,6 +56,15 @@ android {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
+        // Verzia na vyskúšanie v telefóne: rovnako rýchla ako z Google Play, nainštaluje sa cez staršiu skúšobnú.
+        create("phone") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-test"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
+        }
     }
 
     compileOptions {
