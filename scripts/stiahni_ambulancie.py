@@ -3,12 +3,14 @@
 a uloží ich do app/src/main/assets/vets.json. Ručné opravy sú v data/opravy.json.
 Potrebuje program osmium (apt install osmium-tool).
 Údaje © prispievatelia OpenStreetMap, licencia ODbL."""
-import datetime, json, math, pathlib, re, subprocess, tempfile, urllib.request
+import datetime, json, math, pathlib, re, subprocess, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "app/src/main/assets/vets.json"
 FIX = ROOT / "data/opravy.json"
-PBF = "https://download.geofabrik.de/europe/slovakia-latest.osm.pbf"
+PBF = ["https://download.geofabrik.de/europe/slovakia-latest.osm.pbf",
+       "https://download.openstreetmap.fr/extracts/europe/slovakia-latest.osm.pbf",
+       "https://download.openstreetmap.fr/extracts/europe/slovakia.osm.pbf"]
 KRAJE = {"SK-BL": "BA", "SK-TA": "TT", "SK-TC": "TN", "SK-NI": "NR",
          "SK-ZI": "ZA", "SK-BC": "BB", "SK-PV": "PO", "SK-KI": "KE"}
 
@@ -17,10 +19,15 @@ def load():
     """Vráti (prvky ambulancií, sídla, hranice krajov)."""
     with tempfile.TemporaryDirectory() as tmp:
         t = pathlib.Path(tmp)
-        req = urllib.request.Request(PBF, headers={"User-Agent": "Zverolekar-app/1.0 (VESPAL s. r. o.)"})
-        with urllib.request.urlopen(req, timeout=120) as r, open(t / "sk.pbf", "wb") as f:
-            while chunk := r.read(1 << 20):
-                f.write(chunk)
+        for url in PBF:
+            r = subprocess.run(["curl", "-fsSL4", "--retry", "4", "--retry-all-errors", "--retry-delay", "15", "--connect-timeout", "30",
+                                "--speed-limit", "20000", "--speed-time", "60",
+                                "-A", "Zverolekar-app/1.0 (VESPAL s. r. o.)", "-o", str(t / "sk.pbf"), url])
+            if r.returncode == 0:
+                print("Zdroj:", url, (t / "sk.pbf").stat().st_size >> 20, "MB", flush=True)
+                break
+        else:
+            raise SystemExit("Výpis Slovenska sa nepodarilo stiahnuť.")
 
         def export(name, *filters):
             subprocess.run(["osmium", "tags-filter", "-O", "-o", t / f"{name}.pbf", t / "sk.pbf", *filters], check=True)
