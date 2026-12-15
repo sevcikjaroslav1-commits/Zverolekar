@@ -1,0 +1,78 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Aktualizovať zoznam ambulancií z OpenStreetMap
+        run: |
+          python3 scripts/stiahni_ambulancie.py || echo "::warning::Zoznam sa nepodarilo obnoviť, použije sa uložený."
+          python3 -c "import json;n=len(json.load(open('app/src/main/assets/vets.json'))['items']);print('Ambulancií:',n);assert n>50"
+
+      - name: Uložiť zoznam do repozitára
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/vets.json
+          git diff --cached --quiet || (git commit -m "Aktualizácia zoznamu ambulancií" && git push) || true
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Testy
+        run: gradle :app:testDebugUnitTest --stacktrace
+
+      - name: Zostaviť debug APK (na inštaláciu do telefónu)
+        run: |
+          gradle :app:assembleDebug --stacktrace
+          cp app/build/outputs/apk/debug/app-debug.apk Zverolekar-${{ github.run_number }}-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zverolekar-debug-apk
+          path: Zverolekar-${{ github.run_number }}-debug.apk
+
+      - name: Zostaviť podpísaný AAB pre Google Play
+        if: env.KEYSTORE_BASE64 != ''
+        env:
+          ZVL_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          ZVL_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          ZVL_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          export ZVL_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          gradle :app:bundleRelease --stacktrace
+          cp app/build/outputs/bundle/release/app-release.aab Zverolekar-${{ github.run_number }}.aab
+
+      - name: Zverejniť v Releases (stiahnutie priamo do telefónu)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Zverolekár 1.0.${{ github.run_number }}
+          make_latest: true
+          body: |
+            Nainštaluj **Zverolekar-${{ github.run_number }}-debug.apk** do telefónu.
+            Súbor .aab (ak je priložený) je pre Google Play Console.
+          files: |
+            Zverolekar-${{ github.run_number }}-debug.apk
+            Zverolekar-${{ github.run_number }}.aab
+          fail_on_unmatched_files: false

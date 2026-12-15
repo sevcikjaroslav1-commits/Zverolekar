@@ -1,0 +1,162 @@
+package sk.vespal.zverolekar.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LocalHospital
+import androidx.compose.material.icons.outlined.MedicalServices
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import sk.vespal.zverolekar.App
+import sk.vespal.zverolekar.Device
+import sk.vespal.zverolekar.LOCATION_PERMISSIONS
+import sk.vespal.zverolekar.R
+import sk.vespal.zverolekar.tr
+
+enum class Tab { MAP, ALL, EMERGENCY, PROFILE }
+
+@Composable
+fun AppRoot() {
+    if (!App.started) {
+        Welcome()
+        return
+    }
+    var tab by rememberSaveable { mutableStateOf(Tab.MAP) }
+    BackHandler(tab != Tab.MAP) { tab = Tab.MAP }
+    Box(Modifier.fillMaxSize().background(C.Bg)) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    Tab.MAP -> MapScreen()
+                    Tab.ALL -> AllScreen()
+                    Tab.EMERGENCY -> EmergencyScreen()
+                    Tab.PROFILE -> ProfileScreen()
+                }
+            }
+            BottomNav(tab) { tab = it }
+        }
+        App.detail?.let { DetailScreen(it) }
+    }
+}
+
+/** Požiada o polohu; po odmietnutí zavolá onDenied. */
+@Composable
+fun rememberLocationRequest(onGranted: () -> Unit = {}, onDenied: () -> Unit = {}): () -> Unit {
+    val ctx = LocalContext.current
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.any { it }) {
+            Device.locate(ctx.applicationContext)
+            onGranted()
+        } else onDenied()
+    }
+    return {
+        if (Device.hasLocation(ctx)) {
+            if (Device.locationOn(ctx)) Device.locate(ctx.applicationContext) else Device.openLocationSettings(ctx)
+            onGranted()
+        } else launcher.launch(LOCATION_PERMISSIONS)
+    }
+}
+
+@Composable
+private fun Welcome() {
+    val ctx = LocalContext.current
+    val ask = rememberLocationRequest({ App.start(ctx) }, { App.start(ctx) })
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(C.Krem)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        LangSwitch(Modifier.align(Alignment.End))
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            Image(
+                painterResource(R.drawable.uvod), "Zverolekár v okolí", contentScale = ContentScale.Fit,
+                modifier = Modifier.widthIn(max = 320.dp).fillMaxWidth()
+            )
+        }
+        Text(
+            tr("Povoľ polohu a ukážeme ti najbližších veterinárov.", "Allow location and we will show the nearest vets."),
+            color = C.Text, fontSize = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 12.dp)
+        )
+        BigButton(tr("Povoliť polohu", "Allow location"), C.Teal, Modifier.fillMaxWidth(), height = 54.dp, size = 17) { ask() }
+        BigButton(
+            tr("Pokračovať bez polohy", "Continue without location"), C.Krem,
+            Modifier.fillMaxWidth().border(1.dp, C.Teal, RoundedCornerShape(10.dp)), height = 54.dp, size = 17, textColor = C.TealDark
+        ) { App.start(ctx) }
+        Text(
+            tr("Bez registrácie a prihlásenia. Poloha ostáva v telefóne.", "No sign-up. Your location stays on your phone."),
+            color = C.Muted, fontSize = 13.sp, textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun BottomNav(current: Tab, onSelect: (Tab) -> Unit) {
+    Column(Modifier.fillMaxWidth().background(C.Surface).navigationBarsPadding()) {
+        HorizontalDivider(color = C.Divider, thickness = 1.dp)
+        Row(Modifier.fillMaxWidth().height(64.dp)) {
+            NavItem(Icons.Rounded.Map, tr("Mapa", "Map"), current == Tab.MAP) { onSelect(Tab.MAP) }
+            NavItem(Icons.Outlined.LocalHospital, tr("Kliniky", "Clinics"), current == Tab.ALL) { onSelect(Tab.ALL) }
+            NavItem(Icons.Outlined.MedicalServices, tr("Pohotovosť", "Emergency"), current == Tab.EMERGENCY, C.Red) { onSelect(Tab.EMERGENCY) }
+            NavItem(Icons.Outlined.PersonOutline, tr("Profil", "Profile"), current == Tab.PROFILE) { onSelect(Tab.PROFILE) }
+        }
+    }
+}
+
+@Composable
+private fun RowScope.NavItem(icon: ImageVector, label: String, selected: Boolean, active: Color = C.Teal, onClick: () -> Unit) {
+    val color = if (selected) active else C.Muted
+    Column(
+        Modifier.weight(1f).fillMaxWidth().selectable(selected, role = Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(Modifier.fillMaxWidth().height(3.dp).background(if (selected) active else Color.Transparent))
+        Spacer(Modifier.height(8.dp))
+        Icon(icon, null, tint = color, modifier = Modifier.size(26.dp))
+        Text(label, color = color, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    }
+}
