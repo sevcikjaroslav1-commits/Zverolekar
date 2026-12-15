@@ -19,7 +19,14 @@ jobs:
 
       - name: Aktualizovať zoznam ambulancií z OpenStreetMap
         run: |
+          if python3 -c "import json,datetime as d;u=json.load(open('app/src/main/assets/vets.json'))['updated'];exit(not(u and (d.date.today()-d.date.fromisoformat(u)).days<7))"; then
+            echo "Zoznam je čerstvý."; exit 0
+          fi
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
           python3 scripts/stiahni_ambulancie.py || echo "::warning::Zoznam sa nepodarilo obnoviť, použije sa uložený."
+
+      - name: Skontrolovať zoznam
+        run: |
           python3 -c "import json;n=len(json.load(open('app/src/main/assets/vets.json'))['items']);print('Ambulancií:',n);assert n>50"
 
       - name: Uložiť zoznam do repozitára

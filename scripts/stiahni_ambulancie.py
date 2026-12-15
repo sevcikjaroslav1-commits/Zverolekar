@@ -1,40 +1,79 @@
 #!/usr/bin/env python3
-"""Stiahne všetky veterinárne ambulancie na Slovensku z OpenStreetMap (Overpass API)
+"""Vyberie všetky veterinárne ambulancie na Slovensku z OpenStreetMap (denný výpis Geofabrik)
 a uloží ich do app/src/main/assets/vets.json. Ručné opravy sú v data/opravy.json.
+Potrebuje program osmium (apt install osmium-tool).
 Údaje © prispievatelia OpenStreetMap, licencia ODbL."""
-import datetime, json, math, pathlib, re, sys, time, urllib.parse, urllib.request
+import datetime, json, math, pathlib, re, subprocess, tempfile, urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 OUT = ROOT / "app/src/main/assets/vets.json"
 FIX = ROOT / "data/opravy.json"
-SERVERS = ["https://overpass-api.de/api/interpreter",
-           "https://overpass.kumi.systems/api/interpreter",
-           "https://overpass.private.coffee/api/interpreter"]
+PBF = "https://download.geofabrik.de/europe/slovakia-latest.osm.pbf"
 KRAJE = {"SK-BL": "BA", "SK-TA": "TT", "SK-TC": "TN", "SK-NI": "NR",
          "SK-ZI": "ZA", "SK-BC": "BB", "SK-PV": "PO", "SK-KI": "KE"}
-QUERY = """[out:json][timeout:180];
-area["ISO3166-2"="%s"]["boundary"="administrative"]->.a;
-nwr["amenity"="veterinary"](area.a);out center tags;
-node["place"~"^(city|town|village)$"]["name"](area.a);out;"""
 
 
-def overpass(q):
-    err = None
-    for attempt in range(6):
-        url = SERVERS[attempt % len(SERVERS)]
-        try:
-            req = urllib.request.Request(url, urllib.parse.urlencode({"data": q}).encode(),
-                                         {"User-Agent": "Zverolekar-app/1.0 (VESPAL s. r. o.)"})
-            with urllib.request.urlopen(req, timeout=200) as r:
-                d = json.load(r)
-            if d.get("remark"):
-                raise RuntimeError(d["remark"])
-            return d["elements"]
-        except Exception as e:  # preťažený server: skús ďalší
-            err = e
-            print(f"  {url}: {e}", file=sys.stderr)
-            time.sleep(10 + 10 * attempt)
-    raise SystemExit(f"Overpass nedostupný: {err}")
+def load():
+    """Vráti (prvky ambulancií, sídla, hranice krajov)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = pathlib.Path(tmp)
+        req = urllib.request.Request(PBF, headers={"User-Agent": "Zverolekar-app/1.0 (VESPAL s. r. o.)"})
+        with urllib.request.urlopen(req, timeout=120) as r, open(t / "sk.pbf", "wb") as f:
+            while chunk := r.read(1 << 20):
+                f.write(chunk)
+
+        def export(name, *filters):
+            subprocess.run(["osmium", "tags-filter", "-O", "-o", t / f"{name}.pbf", t / "sk.pbf", *filters], check=True)
+            subprocess.run(["osmium", "export", "-O", "-u", "type_id", "-f", "geojsonseq", "-x", "print_record_separator=false",
+                            "-o", t / f"{name}.seq", t / f"{name}.pbf"], check=True)
+            return [json.loads(x) for x in (t / f"{name}.seq").read_text("utf-8").splitlines() if x.strip()]
+
+        feats = export("body", "nwr/amenity=veterinary", "n/place=city,town,village")
+        borders = export("kraje", "r/ISO3166-2=" + ",".join(KRAJE))
+    vets, places = {}, []
+    for f in feats:
+        g, p = f["geometry"], f["properties"]
+        pts = list(points(g["coordinates"]))
+        lon = (min(x for x, _ in pts) + max(x for x, _ in pts)) / 2
+        lat = (min(y for _, y in pts) + max(y for _, y in pts)) / 2
+        if p.get("amenity") == "veterinary":
+            k, n = f["id"][0], int(f["id"][1:])
+            typ, n = (("way", n // 2) if n % 2 == 0 else ("relation", n // 2)) if k == "a" else ({"n": "node", "w": "way", "r": "relation"}[k], n)
+            vets[typ, n] = {"type": typ, "id": n, "lat": lat, "lon": lon, "tags": p}
+        elif p.get("place") and p.get("name") and g["type"] == "Point":
+            places.append((p["name"], lat, lon, p["place"]))
+    regions = {}
+    for f in borders:
+        k = KRAJE.get(f["properties"].get("ISO3166-2"))
+        g = f["geometry"]
+        if k and g["type"] in ("Polygon", "MultiPolygon"):
+            regions.setdefault(k, []).extend([g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"])
+    if len(regions) != 8:
+        raise SystemExit(f"Chýbajú hranice krajov, našli sa len: {sorted(regions)}")
+    return list(vets.values()), places, regions
+
+
+def points(c):
+    if isinstance(c[0], (int, float)):
+        yield c[0], c[1]
+    else:
+        for x in c:
+            yield from points(x)
+
+
+def inside(lon, lat, ring):
+    r = False
+    for (x1, y1, *_), (x2, y2, *_) in zip(ring, ring[1:]):
+        if (y1 > lat) != (y2 > lat) and lon < (x2 - x1) * (lat - y1) / (y2 - y1) + x1:
+            r = not r
+    return r
+
+
+def region(lon, lat, regions):
+    for k, polys in regions.items():
+        if any(inside(lon, lat, p[0]) and not any(inside(lon, lat, h) for h in p[1:]) for p in polys):
+            return k
+    return None
 
 
 def km(a, b, c, d):
@@ -84,21 +123,18 @@ def convert(el, kraj, places):
 
 
 def main():
+    els, places, regions = load()
     vets, towns = {}, []
-    for iso, kraj in KRAJE.items():
-        els = overpass(QUERY % iso)
-        places = [(e["tags"]["name"], e["lat"], e["lon"]) for e in els if "place" in e.get("tags", {})]
-        towns += [[e["tags"]["name"], round(e["lat"], 4), round(e["lon"], 4)] for e in els
-                  if e.get("tags", {}).get("place") in ("city", "town")]
-        n = 0
-        for e in els:
-            if e.get("tags", {}).get("amenity") == "veterinary":
-                v = convert(e, kraj, places)
-                if v:
-                    vets[v["id"]] = v
-                    n += 1
-        print(f"{kraj}: {n}")
-        time.sleep(4)
+    for name, lat, lon, kind in places:
+        if kind in ("city", "town") and region(lon, lat, regions):
+            towns.append([name, round(lat, 4), round(lon, 4)])
+    for e in els:
+        kraj = region(e["lon"], e["lat"], regions)  # výpis zasahuje kúsok za hranice
+        v = convert(e, kraj, places) if kraj else None
+        if v:
+            vets[v["id"]] = v
+    for k in KRAJE.values():
+        print(f"{k}: {sum(v['k'] == k for v in vets.values())}")
     fix = json.loads(FIX.read_text("utf-8")) if FIX.exists() else {}
     for i in fix.get("skryt", []):
         vets.pop(i, None)
