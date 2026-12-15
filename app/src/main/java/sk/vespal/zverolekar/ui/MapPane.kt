@@ -2,9 +2,8 @@ package sk.vespal.zverolekar.ui
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.RectF
 import android.view.Gravity
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -14,15 +13,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -33,15 +39,13 @@ import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.geometry.LatLngBounds
 import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapLibreMapOptions
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
-import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
-import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.GeoJsonSource
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
@@ -52,9 +56,14 @@ import sk.vespal.zverolekar.R
 import sk.vespal.zverolekar.Vet
 import sk.vespal.zverolekar.ring
 import sk.vespal.zverolekar.tr
+import kotlin.math.PI
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.tan
 
 private const val STYLE = "https://tiles.openfreemap.org/styles/liberty"
-private const val VETS = "zvl-vets"
 private const val RING = "zvl-ring"
 private const val ME = "zvl-me"
 private val SLOVAKIA: LatLngBounds =
@@ -69,10 +78,12 @@ fun MapPane(vets: List<Vet>, center: Pos?, radius: Int, gps: Boolean, onVet: (Ve
     val shown by rememberUpdatedState(vets)
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
+    var tick by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
 
     val view = remember {
-        MapView(ctx).also { v ->
+        // textureMode: mapa sa kreslí spolu so špendlíkmi, pri posúvaní sa nerozchádzajú
+        MapView(ctx, MapLibreMapOptions.createFromAttributes(ctx).textureMode(true)).also { v ->
             v.onCreate(null)
             v.addOnDidFailLoadingMapListener { failed = true }
             v.addOnDidFinishLoadingStyleListener { failed = false }
@@ -89,16 +100,21 @@ fun MapPane(vets: List<Vet>, center: Pos?, radius: Int, gps: Boolean, onVet: (Ve
                 m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(48.7, 19.6), 6.0))
                 m.addOnMapClickListener { at ->
                     val p = m.projection.toScreenLocation(at)
-                    val r = 14 * d
-                    val hit = m.queryRenderedFeatures(RectF(p.x - r, p.y - r, p.x + r, p.y + r), VETS).firstOrNull()
-                    val vet = hit?.getStringProperty("id")?.let { id -> shown.firstOrNull { it.id == id } }
+                    val w = Screen.of(m, d)
+                    // prst mieri na hlavičku špendlíka, tá je kúsok nad miestom
+                    val vet = w?.let { scr ->
+                        shown.map { v -> scr.at(v.pos).let { o -> v to hypot(o.x - p.x, o.y - 18 * d * scr.size - p.y) } }
+                            .filter { it.second < 26 * d }.minByOrNull { it.second }?.first
+                    }
                     if (vet != null) click(vet)
                     vet != null
                 }
                 m.setStyle(Style.Builder().fromUri(STYLE)) { s ->
-                    prepare(ctx, s)
+                    prepare(s)
                     style = s
                 }
+                m.addOnCameraMoveListener { tick++ }
+                m.addOnCameraIdleListener { tick++ }
                 map = m
             }
         }
@@ -129,20 +145,6 @@ fun MapPane(vets: List<Vet>, center: Pos?, radius: Int, gps: Boolean, onVet: (Ve
         }
     }
 
-    // Špendlíky: dve najbližšie ambulancie majú väčší so psíkom.
-    LaunchedEffect(style, vets, center, radius) {
-        val s = style ?: return@LaunchedEffect
-        val near = if (center != null) vets.take(2).map { it.id } else emptyList()
-        val f = vets.map { v ->
-            Feature.fromGeometry(Point.fromLngLat(v.pos.lon, v.pos.lat)).apply {
-                addStringProperty("id", v.id)
-                addStringProperty("icon", (if (v.id in near) "pes" else "labka") + if (v.emergency) "-pohot" else "")
-                addNumberProperty("order", (if (v.id in near) 1000.0 else 0.0) - v.pos.lat)
-            }
-        }
-        s.getSourceAs<GeoJsonSource>(VETS)?.setGeoJson(FeatureCollection.fromFeatures(f))
-    }
-
     LaunchedEffect(style, center, radius, gps) {
         val s = style ?: return@LaunchedEffect
         val circle = if (center != null && radius > 0) {
@@ -170,6 +172,27 @@ fun MapPane(vets: List<Vet>, center: Pos?, radius: Int, gps: Boolean, onVet: (Ve
 
     Box(modifier) {
         AndroidView({ view }, Modifier.matchParentSize())
+        // Špendlíky kreslí aplikácia sama. Dve najbližšie ambulancie majú väčší so psíkom.
+        val pins = remember { listOf(R.drawable.pin_labka, R.drawable.pin_labka_pohot, R.drawable.pin_pes, R.drawable.pin_pes_pohot).map { bitmap(ctx, it).asImageBitmap() } }
+        val order = remember(vets, center) {
+            val near = if (center != null) vets.take(2).toSet() else emptySet()
+            vets.sortedWith(compareBy({ it in near }, { -it.pos.lat })).map { it to ((if (it in near) 2 else 0) + if (it.emergency) 1 else 0) }
+        }
+        Canvas(Modifier.matchParentSize().clipToBounds()) {
+            @Suppress("UNUSED_EXPRESSION") tick
+            val scr = map?.let { Screen.of(it, density) } ?: return@Canvas
+            for ((v, kind) in order) {
+                val o = scr.at(v.pos)
+                val img = pins[kind]
+                val w = img.width * scr.size
+                val h = img.height * scr.size
+                if (o.x < -w || o.y < 0 || o.x > size.width + w || o.y > size.height + h) continue
+                drawImage(
+                    img, dstOffset = IntOffset((o.x - w / 2).roundToInt(), (o.y - h).roundToInt()),
+                    dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Medium
+                )
+            }
+        }
         if (failed && style == null) {
             Text(
                 tr("Mapa potrebuje internet.\nZoznam nižšie funguje aj bez neho.", "The map needs internet.\nThe list below works offline."),
@@ -183,14 +206,27 @@ fun MapPane(vets: List<Vet>, center: Pos?, radius: Int, gps: Boolean, onVet: (Ve
     }
 }
 
-private fun prepare(ctx: Context, s: Style) {
-    s.addImage("labka", bitmap(ctx, R.drawable.pin_labka))
-    s.addImage("labka-pohot", bitmap(ctx, R.drawable.pin_labka_pohot))
-    s.addImage("pes", bitmap(ctx, R.drawable.pin_pes))
-    s.addImage("pes-pohot", bitmap(ctx, R.drawable.pin_pes_pohot))
+/** Prepočet zemepisnej polohy na bod obrazovky (mapa sa neotáča ani nenakláňa). */
+private class Screen(private val ox: Float, private val oy: Float, private val mx: Double, private val my: Double, private val k: Double, val size: Float) {
+    fun at(p: Pos) = Offset((ox + (x(p.lon) - mx) * k).toFloat(), (oy + (y(p.lat) - my) * k).toFloat())
+
+    companion object {
+        private fun x(lon: Double) = lon / 360 + 0.5
+        private fun y(lat: Double) = 0.5 - ln(tan(PI / 4 + lat * PI / 360)) / (2 * PI)
+
+        fun of(m: MapLibreMap, density: Float): Screen? {
+            val c = m.cameraPosition
+            val t = c.target ?: return null
+            val o = m.projection.toScreenLocation(t)
+            val size = ((c.zoom - 6) / 4 * 0.5 + 0.5).coerceIn(0.5, 1.0).toFloat()
+            return Screen(o.x, o.y, x(t.longitude), y(t.latitude), 512.0 * 2.0.pow(c.zoom) * density, size)
+        }
+    }
+}
+
+private fun prepare(s: Style) {
     s.addSource(GeoJsonSource(RING))
     s.addSource(GeoJsonSource(ME))
-    s.addSource(GeoJsonSource(VETS))
     s.addLayer(FillLayer(RING, RING).withProperties(PropertyFactory.fillColor("#2b78e0"), PropertyFactory.fillOpacity(0.06f)))
     s.addLayer(
         LineLayer("$RING-line", RING).withProperties(
@@ -208,27 +244,12 @@ private fun prepare(ctx: Context, s: Style) {
             PropertyFactory.circleStrokeColor("#ffffff"), PropertyFactory.circleStrokeWidth(2f)
         )
     )
-    s.addLayer(
-        SymbolLayer(VETS, VETS).withProperties(
-            PropertyFactory.iconImage(Expression.get("icon")),
-            PropertyFactory.iconAnchor(Property.ICON_ANCHOR_BOTTOM),
-            PropertyFactory.iconAllowOverlap(true),
-            PropertyFactory.iconIgnorePlacement(true),
-            PropertyFactory.symbolSortKey(Expression.get("order")),
-            PropertyFactory.iconSize(
-                Expression.interpolate(
-                    Expression.linear(), Expression.zoom(),
-                    Expression.stop(6, 0.5f), Expression.stop(8, 0.75f), Expression.stop(10, 1f)
-                )
-            )
-        )
-    )
 }
 
 private fun bitmap(ctx: Context, id: Int): Bitmap {
     val d = ContextCompat.getDrawable(ctx, id)!!
     val b = Bitmap.createBitmap(d.intrinsicWidth, d.intrinsicHeight, Bitmap.Config.ARGB_8888)
     d.setBounds(0, 0, b.width, b.height)
-    d.draw(Canvas(b))
+    d.draw(android.graphics.Canvas(b))
     return b
 }
