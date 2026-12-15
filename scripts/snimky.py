@@ -14,6 +14,9 @@ def shot(name):
     print("snímka", name)
 
 
+missing = []
+
+
 def tap(text, last=False, wait=2.5):
     for _ in range(6):
         adb("shell", "uiautomator", "dump", "/sdcard/u.xml")
@@ -26,10 +29,12 @@ def tap(text, last=False, wait=2.5):
             return True
         time.sleep(2)
     print("NENAŠLO SA:", text)
+    missing.append(text)
     shot("chyba-" + re.sub(r"\W+", "-", text))
     return False
 
 
+adb("shell", "settings", "put", "global", "hide_error_dialogs", "1")  # okná „neodpovedá“ od systému
 adb("shell", "wm", "size", "720x1520"); adb("shell", "wm", "density", "320")
 adb("shell", "settings", "put", "global", "window_animation_scale", "0")
 adb("shell", "cmd", "locale", "set-app-locales", PKG, "--locales", "sk-SK")
@@ -66,3 +71,5 @@ log = adb("logcat", "-d", "-t", "6000")
 if b"FATAL EXCEPTION" in log:
     print(log[log.index(b"FATAL EXCEPTION"):][:3000].decode("utf-8", "replace"))
     raise SystemExit("APKA SPADLA")
+if missing:
+    raise SystemExit("Nenašlo sa: " + ", ".join(missing))
