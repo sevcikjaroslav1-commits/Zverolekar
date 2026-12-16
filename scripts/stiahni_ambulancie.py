@@ -262,13 +262,13 @@ def main():
     if len(items) < 50 or len(items) < 0.6 * len(old["items"]):
         raise SystemExit(f"Podozrivo málo ambulancií ({len(items)}), starý súbor nechávam.")
     towns.sort()
-    if items == old["items"] and towns == old.get("towns") and old.get("updated"):
+    if items == old["items"] and towns == old.get("towns") and fix.get("kontakt", "") == old.get("contact", "") and old.get("updated"):
         print("Bez zmeny.")
         return
     OUT.parent.mkdir(parents=True, exist_ok=True)
     rows = ",\n".join(json.dumps(v, ensure_ascii=False, separators=(",", ":")) for v in items)
-    OUT.write_text('{"updated":"%s",\n"towns":%s,\n"items":[\n%s\n]}\n' % (
-        datetime.date.today().isoformat(), json.dumps(towns, ensure_ascii=False, separators=(",", ":")), rows), "utf-8")
+    OUT.write_text('{"contact":"%s",\n"updated":"%s",\n"towns":%s,\n"items":[\n%s\n]}\n' % (
+        fix.get("kontakt", ""), datetime.date.today().isoformat(), json.dumps(towns, ensure_ascii=False, separators=(",", ":")), rows), "utf-8")
     c = lambda f: sum(1 for v in items if f in v)
     print(f"Spolu {len(items)}: telefón {c('p')}, hodiny {c('h')}, web {c('w')}, pohotovosť {c('e')}, neisté {c('u')}")
 

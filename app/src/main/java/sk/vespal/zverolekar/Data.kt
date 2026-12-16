@@ -59,6 +59,9 @@ object App {
     var updated by mutableStateOf("")
         private set
 
+    var contact = CONTACT_EMAIL
+        private set
+
     var started by mutableStateOf(false)
         private set
     /** Stred hľadania: poloha z GPS alebo zvolené mesto. null = celé Slovensko. */
@@ -136,10 +139,11 @@ object App {
         if (fresh.updated > updated) show(fresh)
     }
 
-    private class Parsed(val updated: String, val towns: List<Town>, val vets: List<Vet>)
+    private class Parsed(val contact: String, val updated: String, val towns: List<Town>, val vets: List<Vet>)
 
     private fun show(d: Parsed) {
         updated = d.updated
+        if ('@' in d.contact) contact = d.contact
         towns = d.towns
         vets = d.vets
     }
@@ -149,6 +153,7 @@ object App {
         val items = o.getJSONArray("items")
         val t = o.optJSONArray("towns") ?: JSONArray()
         return Parsed(
+            o.optString("contact"),
             o.optString("updated"),
             (0 until t.length()).map { i -> t.getJSONArray(i).let { Town(it.getString(0), Pos(it.getDouble(1), it.getDouble(2))) } },
             (0 until items.length()).map { i ->

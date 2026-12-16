@@ -58,6 +58,9 @@ Clinic details come from the open databases OpenStreetMap and Overture Maps and 
 Ak sa Google opýta na polohu (EN):
 > Location is used only while the app is open, to show the nearest vet clinics and their distance. It is processed on the device and is never sent or stored. The app works without it.
 
+## Kontakt
+E-mail: zverolekarc8@gmail.com
+
 ## Grafika
 `store/ikona-512.png`, `store/google-play-1024x500.png`, `store/snimky/1 až 6`
 

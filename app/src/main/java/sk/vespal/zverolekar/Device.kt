@@ -16,8 +16,8 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 
-/** Kontakt na nahlásenie chyby. Kým je prázdny, hlásenie ide cez poznámku v OpenStreetMap. */
-const val CONTACT_EMAIL = ""
+/** Kontakt na nahlásenie chyby. Zoznam kliník (vets.json, "contact") ho môže zmeniť aj bez novej verzie apky. */
+const val CONTACT_EMAIL = "zverolekarc8@gmail.com"
 
 val LOCATION_PERMISSIONS =
     arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -95,14 +95,9 @@ object Device {
     fun web(ctx: Context, url: String) = open(ctx, Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 
     fun report(ctx: Context, v: Vet?) {
-        val c = v?.pos ?: App.center ?: Pos(48.7, 19.5)
-        if (CONTACT_EMAIL.isEmpty()) {
-            web(ctx, "https://www.openstreetmap.org/note/new#map=${if (v != null) 18 else 14}/${c.lat}/${c.lon}")
-            return
-        }
         val subject = if (v != null) "Zverolekár: oprava – ${v.name} (${v.id})" else "Zverolekár: chýbajúca ambulancia"
         val body = if (v != null) "${v.name}\n${v.address}\n\nČo je nesprávne:\n" else "Názov:\nAdresa:\nTelefón:\nOrdinačné hodiny:\n"
-        open(ctx, Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$CONTACT_EMAIL?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}")))
+        open(ctx, Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${App.contact}?subject=${Uri.encode(subject)}&body=${Uri.encode(body)}")))
     }
 
     fun locationDenied(ctx: Context) = toast(
